@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Permainan Balap Sepeda</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f4f8;
+            font-family: 'Inter', sans-serif;
+            color: #333;
+            overflow: hidden;
+            text-align: center;
+        }
+
+        #game-container {
+            position: relative;
+            background-color: #fff;
+            border: 8px solid #4a90e2;
+            border-radius: 20px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+            padding: 20px;
+            max-width: 90vw;
+            width: 450px;
+            height: 650px;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #gameCanvas {
+            width: 100%;
+            height: 100%;
+            background-color: #a3e635; /* Warna hijau untuk lintasan */
+            border-radius: 10px;
+            position: relative;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .game-info {
+            position: absolute;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(5px);
+            padding: 10px 20px;
+            border-radius: 15px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        #scoreDisplay {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #2c5282;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+        }
+
+        #gameOverScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border-radius: 10px;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+
+        #gameOverScreen.visible {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        #gameOverText {
+            font-size: 2.5rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+            color: #f7d00f;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        #finalScore {
+            font-size: 2rem;
+            margin-bottom: 20px;
+        }
+
+        .button-container {
+            display: flex;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        button {
+            background-color: #4a90e2;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            font-size: 1.2rem;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background-color 0.3s ease, transform 0.2s ease, box-shadow 0.2s ease;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            font-family: 'Inter', sans-serif;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background-color: #357bd8;
+            transform: translateY(-2px);
+            box-shadow: 0 7px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        .info-container {
+            position: absolute;
+            bottom: 20px;
+            font-size: 1rem;
+            color: #555;
+            text-align: center;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <h1>Permainan Balap Sepeda</h1>
+        <div class="game-info">
+            <div id="scoreDisplay">Skor: 0</div>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+        <div id="gameOverScreen">
+            <div id="gameOverText">Game Over!</div>
+            <div id="finalScore">Skor Akhir: 0</div>
+            <div class="button-container">
+                <button id="startButton">Mulai Lagi</button>
+            </div>
+        </div>
+        <div class="info-container">
+            <div id="controlInfo">
+                Tekan panah kiri/kanan untuk bergerak.
+                <br>
+                Tekan tombol 'L' untuk melompat dan 'M' untuk kecepatan maksimal.
+            </div>
+        </div>
+    </div>
+    
+    <!-- Impor Tone.js untuk menghasilkan suara -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <script>
+        // Mendapatkan elemen canvas dan konteks 2D
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const startButton = document.getElementById('startButton');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScoreDisplay = document.getElementById('finalScore');
+        const controlInfo = document.getElementById('controlInfo');
+
+        // Mengatur ukuran canvas agar responsif
+        function resizeCanvas() {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('load', resizeCanvas);
+
+        // Definisi variabel game
+        let score = 0;
+        let isGameOver = false;
+        let lastTimestamp = 0;
+        let gameSpeed = 5; // Kecepatan awal
+        const acceleration = 0.005; // Peningkatan kecepatan
+        const maxSpeed = 20; // Kecepatan maksimal
+        let gameStarted = false;
+        let isSlowedByPuddle = false; // Flag untuk efek genangan air
+
+        // Inisialisasi audio
+        const synth = new Tone.Synth().toDestination();
+        const crashSynth = new Tone.MembraneSynth().toDestination();
+        const jumpSynth = new Tone.MetalSynth().toDestination();
+        const puddleSynth = new Tone.Synth({
+            oscillator: { type: 'sine' },
+            envelope: {
+                attack: 0.005,
+                decay: 0.1,
+                sustain: 0.05,
+                release: 0.5,
+            }
+        }).toDestination();
+
+        // Fungsi untuk memainkan suara tabrakan
+        function playCrashSound() {
+            crashSynth.triggerAttackRelease('C1', '8n');
+        }
+
+        // Fungsi untuk memainkan suara lompatan
+        function playJumpSound() {
+            jumpSynth.triggerAttackRelease('C3', '16n');
+        }
+        
+        // Fungsi untuk memainkan suara kecepatan maksimal
+        function playSpeedBoostSound() {
+            synth.triggerAttackRelease("C4", "8n");
+            setTimeout(() => synth.triggerAttackRelease("E4", "8n"), 100);
+            setTimeout(() => synth.triggerAttackRelease("G4", "8n"), 200);
+        }
+
+        // Fungsi untuk memainkan suara genangan air
+        function playPuddleSound() {
+            puddleSynth.triggerAttackRelease('A2', '0.5s');
+        }
+
+        // Definisi Kelas Pemain (Sepeda)
+        class Player {
+            constructor() {
+                this.width = 40;
+                this.height = 70;
+                this.x = canvas.width / 2 - this.width / 2;
+                this.y = canvas.height - this.height - 50;
+                this.speedX = 0;
+                this.baseSpeed = 5;
+                this.isJumping = false;
+                this.jumpHeight = 0;
+                this.jumpVelocity = 0;
+                this.gravity = 0.5;
+            }
+
+            draw() {
+                // Roda depan
+                ctx.beginPath();
+                ctx.arc(this.x + this.width / 2, this.y + this.height - 10, 10, 0, Math.PI * 2);
+                ctx.fillStyle = '#444';
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#222';
+                ctx.stroke();
+
+                // Roda belakang
+                ctx.beginPath();
+                ctx.arc(this.x + this.width / 2, this.y + 10, 10, 0, Math.PI * 2);
+                ctx.fillStyle = '#444';
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#222';
+                ctx.stroke();
+
+                // Segitiga rangka sepeda
+                ctx.beginPath();
+                ctx.moveTo(this.x + this.width / 2, this.y + 10);
+                ctx.lineTo(this.x, this.y + this.height - 20);
+                ctx.lineTo(this.x + this.width, this.y + this.height - 20);
+                ctx.closePath();
+                ctx.fillStyle = '#e74c3c';
+                ctx.fill();
+
+                // Karakter pemain
+                ctx.beginPath();
+                ctx.arc(this.x + this.width / 2, this.y + this.height / 2, 15, 0, Math.PI * 2);
+                ctx.fillStyle = '#f39c12';
+                ctx.fill();
+            }
+
+            update() {
+                this.x += this.speedX;
+                // Batasi pergerakan di dalam canvas
+                if (this.x < 0) this.x = 0;
+                if (this.x + this.width > canvas.width) this.x = canvas.width - this.width;
+
+                // Logika lompatan
+                if (this.isJumping) {
+                    this.y += this.jumpVelocity;
+                    this.jumpVelocity += this.gravity;
+                    if (this.y >= canvas.height - this.height - 50) {
+                        this.y = canvas.height - this.height - 50;
+                        this.isJumping = false;
+                        this.jumpVelocity = 0;
+                    }
+                }
+            }
+
+            jump() {
+                if (!this.isJumping) {
+                    this.isJumping = true;
+                    this.jumpVelocity = -12; // Kekuatan lompatan
+                    playJumpSound();
+                }
+            }
+        }
+
+        // Definisi Kelas Rintangan Batu
+        class StoneObstacle {
+            constructor(x) {
+                this.width = 30;
+                this.height = 30;
+                this.x = x;
+                this.y = -this.height;
+                this.speed = gameSpeed;
+            }
+
+            draw() {
+                // Gambar batu sebagai rintangan
+                ctx.beginPath();
+                ctx.arc(this.x + this.width / 2, this.y + this.height / 2, this.width / 2, 0, Math.PI * 2);
+                ctx.fillStyle = '#7f8c8d';
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#6c7a7b';
+                ctx.stroke();
+            }
+
+            update() {
+                this.y += this.speed;
+            }
+        }
+
+        // Definisi Kelas Rintangan Lubang
+        class HoleObstacle {
+            constructor(x) {
+                this.width = 60;
+                this.height = 20;
+                this.x = x;
+                this.y = -this.height;
+                this.speed = gameSpeed;
+            }
+
+            draw() {
+                // Gambar lubang
+                ctx.fillStyle = '#5c4033';
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#3e2c22';
+                ctx.strokeRect(this.x, this.y, this.width, this.height);
+            }
+
+            update() {
+                this.y += this.speed;
+            }
+        }
+
+        // Definisi Kelas Rintangan Genangan Air
+        class PuddleObstacle {
+            constructor(x) {
+                this.width = 80;
+                this.height = 15;
+                this.x = x;
+                this.y = -this.height;
+                this.speed = gameSpeed;
+            }
+
+            draw() {
+                // Gambar genangan air
+                ctx.fillStyle = '#6ab0de';
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#4a90e2';
+                ctx.strokeRect(this.x, this.y, this.width, this.height);
+            }
+
+            update() {
+                this.y += this.speed;
+            }
+        }
+
+        let player;
+        let obstacles = [];
+        let obstacleSpawnInterval = 800; // Interval spawn sedikit lebih cepat
+        let lastObstacleSpawn = 0;
+
+        // Fungsi untuk memulai permainan
+        function startGame() {
+            // Reset variabel
+            score = 0;
+            gameSpeed = 5;
+            isGameOver = false;
+            gameStarted = true;
+            obstacles = [];
+            isSlowedByPuddle = false;
+            
+            // Sembunyikan layar game over
+            gameOverScreen.classList.remove('visible');
+
+            // Buat objek pemain baru
+            player = new Player();
+
+            // Mulai loop permainan
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Fungsi utama loop permainan
+        function gameLoop(timestamp) {
+            if (isGameOver) return;
+
+            // Hitung delta time untuk pergerakan yang mulus
+            const deltaTime = timestamp - lastTimestamp;
+            lastTimestamp = timestamp;
+
+            // Perbarui kecepatan permainan, jika tidak sedang melambat karena genangan air
+            if (!isSlowedByPuddle) {
+                gameSpeed += acceleration * deltaTime / 16.67; // 16.67ms = 60 FPS
+            }
+            
+
+            // Hapus canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Perbarui dan gambar pemain
+            player.update();
+            player.draw();
+
+            // Tambahkan rintangan baru
+            if (timestamp - lastObstacleSpawn > obstacleSpawnInterval / (gameSpeed / 5)) {
+                let randomX = Math.random() * (canvas.width - 80);
+                // Pilih rintangan secara acak (batu, lubang, atau genangan air)
+                const obstacleType = Math.random();
+                if (obstacleType < 0.33) {
+                    obstacles.push(new StoneObstacle(randomX));
+                } else if (obstacleType < 0.66) {
+                    obstacles.push(new HoleObstacle(randomX));
+                } else {
+                    obstacles.push(new PuddleObstacle(randomX));
+                }
+                lastObstacleSpawn = timestamp;
+            }
+
+            // Perbarui dan gambar rintangan, cek tabrakan
+            for (let i = 0; i < obstacles.length; i++) {
+                const obstacle = obstacles[i];
+                obstacle.speed = gameSpeed;
+                obstacle.update();
+                obstacle.draw();
+
+                // Cek tabrakan
+                if (
+                    player.x < obstacle.x + obstacle.width &&
+                    player.x + player.width > obstacle.x &&
+                    player.y < obstacle.y + obstacle.height &&
+                    player.y + player.height > obstacle.y
+                ) {
+                    // Jika menabrak batu atau lubang DAN tidak sedang melompat
+                    if (!player.isJumping && (obstacle instanceof StoneObstacle || obstacle instanceof HoleObstacle)) {
+                        isGameOver = true;
+                        playCrashSound();
+                        showGameOverScreen();
+                        return; // Hentikan loop permainan
+                    } 
+                    // Jika menabrak genangan air DAN tidak sedang melambat karena genangan air lain
+                    else if (obstacle instanceof PuddleObstacle && !isSlowedByPuddle) {
+                        isSlowedByPuddle = true;
+                        const originalPlayerBaseSpeed = player.baseSpeed;
+                        const currentSpeedBeforePuddle = gameSpeed;
+                        
+                        // Kurangi kecepatan permainan dan kecepatan lateral pemain
+                        gameSpeed = Math.max(5, gameSpeed - 5);
+                        player.baseSpeed = 2; // Kurangi kecepatan gerak ke samping
+                        playPuddleSound();
+
+                        // Kembalikan kecepatan setelah beberapa waktu
+                        setTimeout(() => {
+                            isSlowedByPuddle = false;
+                            player.baseSpeed = originalPlayerBaseSpeed; // Kembalikan kecepatan lateral
+                            // Kecepatan permainan akan otomatis meningkat lagi karena akselerasi
+                        }, 1500); // Melambat selama 1.5 detik
+                    }
+                }
+
+                // Hapus rintangan yang keluar dari layar
+                if (obstacle.y > canvas.height) {
+                    obstacles.splice(i, 1);
+                    i--;
+                    score++;
+                    scoreDisplay.textContent = `Skor: ${score}`;
+                }
+            }
+
+            // Ulangi loop permainan
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Tampilkan layar game over
+        function showGameOverScreen() {
+            finalScoreDisplay.textContent = `Skor Akhir: ${score}`;
+            gameOverScreen.classList.add('visible');
+        }
+
+        // Tambahkan event listener untuk kontrol keyboard
+        document.addEventListener('keydown', (e) => {
+            if (isGameOver || !gameStarted) return;
+            if (e.key === 'ArrowLeft') {
+                player.speedX = -player.baseSpeed;
+            } else if (e.key === 'ArrowRight') {
+                player.speedX = player.baseSpeed;
+            } else if (e.key === 'm' || e.key === 'M') {
+                gameSpeed = maxSpeed;
+                playSpeedBoostSound();
+            } else if (e.key === 'l' || e.key === 'L') {
+                player.jump();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                player.speedX = 0;
+            }
+        });
+
+        // Tambahkan event listener untuk kontrol sentuh/touch
+        let touchStartX = null;
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            touchStartX = e.touches[0].clientX;
+        });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (touchStartX === null || isGameOver || !gameStarted) return;
+            const touchMoveX = e.touches[0].clientX;
+            const deltaX = touchMoveX - touchStartX;
+            player.speedX = deltaX > 0 ? player.baseSpeed : -player.baseSpeed;
+            if (Math.abs(deltaX) < 10) {
+                 player.speedX = 0;
+            }
+        });
+        
+        canvas.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            player.speedX = 0;
+            touchStartX = null;
+        });
+
+
+        // Event listener untuk tombol 'Mulai Lagi'
+        startButton.addEventListener('click', startGame);
+
+        // Tampilkan layar awal saat halaman dimuat
+        window.onload = () => {
+             showGameOverScreen(); // Tampilkan layar "Game Over" sebagai layar awal
+             gameOverText.textContent = "Permainan Balap Sepeda";
+             finalScoreDisplay.textContent = "Tekan 'Mulai Lagi' untuk bermain!";
+        };
+    </script>
+</body>
+</html>
